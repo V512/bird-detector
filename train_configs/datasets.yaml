@@ -1,0 +1,8 @@
+IBERBIRDS:
+    path: D:\Datasets\IBERBIRDS_dataset\IBERBIRDS_dataset\IBERBIRDS
+    train: D:\Datasets\IBERBIRDS_dataset\IBERBIRDS_dataset\IBERBIRDS\train
+    val: D:\Datasets\IBERBIRDS_dataset\IBERBIRDS_dataset\IBERBIRDS\val
+
+FlyingBirdsv7iyolo26:
+    train: D:\Datasets\Flying Birds.v7i.yolo26\train
+    val: D:\Datasets\Flying Birds.v7i.yolo26\valid

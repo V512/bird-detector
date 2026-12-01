@@ -1,0 +1,69 @@
+from pathlib import Path
+from torch.utils.data import Dataset
+from torchvision import transforms
+import cv2
+import yaml
+
+class IberBirdsDataset(Dataset):
+
+    _bird_label = 14
+
+    def __init__(self, dataset_path, custom_transforms=None):
+        super().__init__()
+        self._dataset_path = Path(dataset_path)
+        self._transforms = custom_transforms if custom_transforms is not None else transforms.ToTensor()
+        self._samples = []
+        self._image_dir = self._dataset_path / "images"
+
+
+        print(self._image_dir)
+        for image_path in self._image_dir.rglob("*.png"):
+            annotation = self._dataset_path / str(image_path.relative_to(self._dataset_path).with_suffix(".txt")).replace("images", "labels")
+            bbs = self._retrieve_bbs(annotation)
+            self._samples.append([image_path, bbs, self._bird_label])
+
+
+
+    def _retrieve_bbs(self, label_file):
+        bbs = []
+        with open(label_file, "r", encoding="utf-8") as file:
+            for line in file:
+                bb = [float(num) for num in line.split()][1:]
+                bbs.append(bb)
+        return bbs
+
+    def __len__(self):
+        return len(self._samples)
+
+    def __getitem__(self, index):
+        path, annotation, label = self._samples[index]
+        image = cv2.imread(path, cv2.IMREAD_COLOR)
+        image = self._transforms(image)
+
+        return image, annotation, label
+
+
+if __name__ == "__main__":
+    with open("../train_configs/datasets.yaml", "r", encoding="utf-8") as file:
+        cfg = yaml.safe_load(file)
+
+    iberbirds_train = cfg["IBERBIRDS"]["train"]
+    print(iberbirds_train)
+    dataset = IberBirdsDataset(dataset_path=iberbirds_train)
+
+    for image, ann, label in dataset:
+        height, width = image.shape[1:]
+        draw_image = image.permute(1, 2, 0).contiguous().numpy().copy()
+        for box in ann:
+            box[0] = int(box[0] * width)
+            box[1] = int(box[1] * height)
+            box[2] = int(box[2] * width)
+            box[3] = int(box[3] * height)
+            pt1 = (box[0] - box[2] // 2, box[1] - box[3] // 2)
+            pt2 = (box[0] + box[2] // 2, box[1] + box[3] // 2)
+            draw_image = cv2.rectangle(draw_image, pt1, pt2, (0, 255, 0), 1)
+
+        cv2.imshow("Image feed", draw_image)
+        key = cv2.waitKey(0)    
+        if key == ord('q'):
+            break

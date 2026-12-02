@@ -1,5 +1,4 @@
 IBERBIRDS:
-    path: D:\Datasets\IBERBIRDS_dataset\IBERBIRDS_dataset\IBERBIRDS
     train: D:\Datasets\IBERBIRDS_dataset\IBERBIRDS_dataset\IBERBIRDS\train
     val: D:\Datasets\IBERBIRDS_dataset\IBERBIRDS_dataset\IBERBIRDS\val
 

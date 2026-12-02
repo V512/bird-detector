@@ -1,8 +1,14 @@
 from pathlib import Path
 from torch.utils.data import Dataset
 from torchvision import transforms
+from transforms.resize_pad import ResizePad
+from transforms.to_tensor import DetectionToTensor
+from transforms.custom_compose import CustomCompose
+
 import cv2
 import yaml
+
+
 
 class YoloDetectionLikeDataset(Dataset):
 
@@ -12,7 +18,7 @@ class YoloDetectionLikeDataset(Dataset):
     def __init__(self, dataset_path, custom_transforms=None):
         super().__init__()
         self._dataset_path = Path(dataset_path)
-        self._transforms = custom_transforms if custom_transforms is not None else transforms.ToTensor()
+        self._transforms = custom_transforms if custom_transforms is not None else DetectionToTensor()
         self._samples = []
         self._image_dir = self._dataset_path / "images"
 
@@ -41,21 +47,28 @@ class YoloDetectionLikeDataset(Dataset):
     def __getitem__(self, index):
         path, annotation, label = self._samples[index]
         image = cv2.imread(path, cv2.IMREAD_COLOR)
-        image = self._transforms(image)
+        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        image, annotation, label = self._transforms(image, annotation, label)
 
         return image, annotation, label
 
 
 if __name__ == "__main__":
-    with open("../train_configs/datasets.yaml", "r", encoding="utf-8") as file:
+    with open("train_configs/datasets.yaml", "r", encoding="utf-8") as file:
         cfg = yaml.safe_load(file)
 
-    # iberbirds_train = cfg["IBERBIRDS"]["train"]
-    iberbirds_train = cfg["FlyingBirdsv7iyolo26"]["val"]
-    dataset = YoloDetectionLikeDataset(dataset_path=iberbirds_train)
+    iberbirds_train = cfg["IBERBIRDS"]["train"]
+    # iberbirds_train = cfg["FlyingBirdsv7iyolo26"]["val"]
+
+    custom_transfroms = CustomCompose([DetectionToTensor(), ResizePad()])
+
+    dataset = YoloDetectionLikeDataset(dataset_path=iberbirds_train, custom_transforms=custom_transfroms)
+    print(len(dataset))
     for image, ann, label in dataset:
         height, width = image.shape[1:]
         draw_image = image.permute(1, 2, 0).contiguous().numpy().copy()
+        draw_image = cv2.cvtColor(draw_image, cv2.COLOR_RGB2BGR)
+        print(image)
         for box in ann:
             box[0] = int(box[0] * width)
             box[1] = int(box[1] * height)

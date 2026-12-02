@@ -19,8 +19,10 @@ def _prepare_loaders(cfg_dataset, batch_size):
 
     return train_loader, val_loader
 
-def _train_epoch():
-    pass
+def _train_epoch(model, loader, optimizer, device, epoch, scheduler):
+    model.train()
+    
+    
 
 def _validate_epoch():
     pass

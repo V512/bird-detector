@@ -4,9 +4,10 @@ from torchvision import transforms
 import cv2
 import yaml
 
-class IberBirdsDataset(Dataset):
+class YoloDetectionLikeDataset(Dataset):
 
     _bird_label = 14
+    _supported_extension = [".png", ".jpg"]
 
     def __init__(self, dataset_path, custom_transforms=None):
         super().__init__()
@@ -17,7 +18,9 @@ class IberBirdsDataset(Dataset):
 
 
         print(self._image_dir)
-        for image_path in self._image_dir.rglob("*.png"):
+        for image_path in self._image_dir.rglob("*"):
+            if image_path.suffix != ".png" and image_path.suffix != ".jpg":
+                continue
             annotation = self._dataset_path / str(image_path.relative_to(self._dataset_path).with_suffix(".txt")).replace("images", "labels")
             bbs = self._retrieve_bbs(annotation)
             self._samples.append([image_path, bbs, self._bird_label])
@@ -47,10 +50,9 @@ if __name__ == "__main__":
     with open("../train_configs/datasets.yaml", "r", encoding="utf-8") as file:
         cfg = yaml.safe_load(file)
 
-    iberbirds_train = cfg["IBERBIRDS"]["train"]
-    print(iberbirds_train)
-    dataset = IberBirdsDataset(dataset_path=iberbirds_train)
-
+    # iberbirds_train = cfg["IBERBIRDS"]["train"]
+    iberbirds_train = cfg["FlyingBirdsv7iyolo26"]["val"]
+    dataset = YoloDetectionLikeDataset(dataset_path=iberbirds_train)
     for image, ann, label in dataset:
         height, width = image.shape[1:]
         draw_image = image.permute(1, 2, 0).contiguous().numpy().copy()

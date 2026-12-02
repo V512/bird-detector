@@ -20,19 +20,19 @@ def _prepare_loaders(cfg_dataset, batch_size):
     train_dataset = ConcatDataset([iberbirds_train, flyingbirds_train])
     val_dataset = ConcatDataset([iberbirds_val, flyingbirds_val])
 
-    train_loader = DataLoader(dataset=train_dataset, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(dataset=val_dataset, batch_size=batch_size, shuffle=False)
+    train_loader = DataLoader(dataset=train_dataset, batch_size=batch_size, shuffle=True, collate_fn=YoloDetectionLikeDataset.detection_collate)
+    val_loader = DataLoader(dataset=val_dataset, batch_size=batch_size, shuffle=False, collate_fn=YoloDetectionLikeDataset.detection_collate)
 
     return train_loader, val_loader
 
-def _train_epoch(model, loader,  loss_fn, optimizer, device, epoch, scheduler):
+def _train_epoch(model, loader, loss_fn, optimizer, device, epoch, scheduler):
     model.train()
     total_loss = 0.0 
 
-    for image, ann, labels in loader:
-        image = image.to(device)
+    for batch in loader:
+        images = batch["img"].to(device)
 
-        prediction = model(image)
+        prediction = model(images)
         print(prediction["one2many"]["boxes"].shape)
         print(prediction["one2many"]["scores"].shape)
         print(len(prediction["one2many"]["feats"]))

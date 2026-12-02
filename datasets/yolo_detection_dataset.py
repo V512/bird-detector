@@ -7,6 +7,7 @@ from transforms.custom_compose import CustomCompose
 
 import cv2
 import yaml
+import torch
 
 
 
@@ -52,6 +53,29 @@ class YoloDetectionLikeDataset(Dataset):
 
         return image, annotation, label
 
+    @staticmethod
+    def detection_collate(samples):
+        images = []
+        boxes = []
+        labels = []
+        batch_indices = []
+
+        for i, (img, ann, label) in enumerate(samples):
+            num_objects = len(ann)
+
+            images.append(img)
+            boxes.append(torch.tensor(ann, dtype=torch.float32).reshape(num_objects, 4))
+            labels.append(torch.full((num_objects, 1), label, dtype=torch.long))
+            batch_indices.append(torch.full((num_objects,), i, dtype=torch.long))
+
+        batch = {
+            "img" : torch.stack(images),
+            "bboxes": torch.cat(boxes),
+            "cls": torch.cat(labels),
+            "batch_idx": torch.cat(batch_indices)
+        }
+
+        return batch
 
 if __name__ == "__main__":
     with open("train_configs/datasets.yaml", "r", encoding="utf-8") as file:

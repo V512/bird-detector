@@ -6,6 +6,9 @@ from transforms.resize_pad import ResizePad
 from transforms.to_tensor import DetectionToTensor
 from transforms.custom_compose import CustomCompose
 import torch
+from ultralytics.cfg import get_cfg
+from tqdm import tqdm
+from datetime import datetime
 
 def _prepare_loaders(cfg_dataset, batch_size):
 
@@ -29,22 +32,48 @@ def _train_epoch(model, loader, loss_fn, optimizer, device, epoch, scheduler):
     model.train()
     total_loss = 0.0 
 
-    for batch in loader:
-        images = batch["img"].to(device)
+    for batch in tqdm(loader, desc=f"Train epoch [{epoch}]"):
+        batch = {key : value.to(device) for key, value in batch.items()}
 
-        prediction = model(images)
-        print(prediction["one2many"]["boxes"].shape)
-        print(prediction["one2many"]["scores"].shape)
-        print(len(prediction["one2many"]["feats"]))
-        break
-        # optimizer.zero_grad()
+        optimizer.zero_grad()
+
+        prediction = model(batch["img"])
+
+        loss, _ = loss_fn(prediction, batch)
+        loss = loss.sum()
+        loss.backward()
+        optimizer.step()
+        total_loss += loss.item()
+
+    scheduler.step()
+
+    avg_loss = total_loss / len(loader)
+    print(f"[{datetime.now().strftime("%H:%M:%S")}] Train Epoch {epoch}: Loss = {avg_loss:.4f}")
+    return avg_loss
+
+        
         
 
     
     
 
-def _validate_epoch():
-    pass
+def _validate_epoch(model, loader, loss_fn, device, epoch):
+    model.eval()
+    total_loss = 0.0
+    for batch in tqdm(loader, desc=f"Val epoch [{epoch}]"):
+        batch = {key : value.to(device) for key, value in batch.items()}
+
+        prediction = model(batch["img"])
+
+        loss, _ = loss_fn(prediction, batch)
+        loss = loss.sum()
+        total_loss += loss.item()
+
+    avg_loss = total_loss / len(loader)
+    print(f"[{datetime.now().strftime("%H:%M:%S")}] Validate Epoch {epoch}: Loss = {avg_loss:.4f}")
+
+    return avg_loss, 0
+
 
 
 def run_training():
@@ -55,21 +84,28 @@ def run_training():
     with open("train_configs/train_local_config.yaml", "r", encoding="utf-8") as file:
         train_cfg = yaml.safe_load(file)
 
-    train_loader, val_loader = _prepare_loaders(cfg_dataset=cfg_datasets, batch_size=1)
+    lr = train_cfg["learning_rate"]
+    epochs = train_cfg["epochs"]
+    step_size = train_cfg["step_size"]
+    batch_size = train_cfg["batch_size"]
+
+    train_loader, val_loader = _prepare_loaders(cfg_dataset=cfg_datasets, batch_size=batch_size)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
     yolo26n = ultralytics.YOLO("yolo26n.pt").model.to(device)
-
+    yolo26n.requires_grad_(True)
+    yolo26n.args = get_cfg(overrides={"epochs": epochs})
     loss_fn = yolo26n.init_criterion()
 
     
 
-    lr = train_cfg["learning_rate"]
-    epochs = train_cfg["epochs"]
-    step_size = train_cfg["step_size"]
+    optimizer = torch.optim.AdamW(yolo26n.parameters(), lr=lr)
+    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=step_size, gamma=0.5)
 
-    _train_epoch(model=yolo26n, loader=train_loader, loss_fn=loss_fn, optimizer=1, device=device, epoch=epochs, scheduler=3)
+
+    for epoch in range(epochs):
+        train_loss = _train_epoch(model=yolo26n, loader=train_loader, loss_fn=loss_fn, optimizer=optimizer, device=device, epoch=epoch, scheduler=scheduler)
+        val_loss, val_metrics = _validate_epoch(model=yolo26n, loader=val_loader, loss_fn=loss_fn, device=device, epoch=epoch)
 
 
     print(f"lr: {lr}")
@@ -79,6 +115,7 @@ def run_training():
 
 
 if __name__ == "__main__":
+    print(f"Is cuda available: {torch.cuda.is_available()}")
     run_training()
 
 

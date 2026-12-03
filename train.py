@@ -14,6 +14,7 @@ from torchvision.ops import box_convert
 from pathlib import Path
 import mlflow
 from contextlib import nullcontext
+import argparse
 
 
 class TrainingLoop:
@@ -105,7 +106,7 @@ class TrainingLoop:
                 
                 if self._use_mlflow:
                     mlflow.log_metrics({
-                        "train_loss": 0,
+                        "train_loss": train_loss,
                         "val_loss": val_loss,
                         "mAP": val_metrics["map"],
                         "mAP_50": val_metrics["map_50"]
@@ -215,12 +216,17 @@ class TrainingLoop:
     
     
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Training script")
+    parser.add_argument("-train_cfg", type=str, help="Path to training config", default="train_configs/train_local_config.yaml")
+    parser.add_argument("-dataset_cfg", type=str, help="Path to dataset config", default="train_configs/datasets.yaml")
+    args = parser.parse_args()
+
     print(f"Is cuda available: {torch.cuda.is_available()}")
 
-    with open("train_configs/datasets.yaml", "r", encoding="utf-8") as file:
-            cfg_datasets = yaml.safe_load(file)
+    with open(args.dataset_cfg, "r", encoding="utf-8") as file:
+        cfg_datasets = yaml.safe_load(file)
     
-    with open("train_configs/train_local_config.yaml", "r", encoding="utf-8") as file:
+    with open(args.train_cfg, "r", encoding="utf-8") as file:
         train_cfg = yaml.safe_load(file)
 
     training = TrainingLoop(train_cfg, cfg_datasets)

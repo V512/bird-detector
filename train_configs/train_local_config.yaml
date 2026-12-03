@@ -4,8 +4,8 @@ step_size: 10
 epochs: 100
 threshold: 0.8
 
-use_mlflow: true
+use_mlflow: false
 
-experiment_name: bird_1
+experiment_name: bird_3
 checkpoint: 
 save_checkpoint_path: weights

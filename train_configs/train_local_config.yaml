@@ -4,6 +4,8 @@ step_size: 10
 epochs: 100
 threshold: 0.8
 
-experiment_name: bird_2
-checkpoint: weights/bird_2/epoch_4/bird_detector.pth
+use_mlflow: true
+
+experiment_name: bird_1
+checkpoint: 
 save_checkpoint_path: weights

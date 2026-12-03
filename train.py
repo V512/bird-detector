@@ -1,4 +1,3 @@
-import ultralytics
 import yaml
 from datasets.yolo_detection_dataset import YoloDetectionLikeDataset
 from torch.utils.data import ConcatDataset, DataLoader
@@ -6,7 +5,6 @@ from transforms.resize_pad import ResizePad
 from transforms.to_tensor import DetectionToTensor
 from transforms.custom_compose import CustomCompose
 import torch
-from ultralytics.cfg import get_cfg
 from tqdm import tqdm
 from datetime import datetime
 from ultralytics.nn.tasks import DetectionModel
@@ -14,10 +12,14 @@ from prototypes.bird_model import get_bird_model
 from torchmetrics.detection import MeanAveragePrecision
 from torchvision.ops import box_convert
 from pathlib import Path
+import mlflow
+from contextlib import nullcontext
 
 
 class TrainingLoop:
     def __init__(self, training_config, dataset_config):
+
+    
         self._train_cfg = training_config
         self._dataset_cfg = dataset_config
 
@@ -26,6 +28,13 @@ class TrainingLoop:
         self._epochs = train_cfg["epochs"]
         self._step_size = train_cfg["step_size"]
         self._batch_size = train_cfg["batch_size"]
+        self._use_mlflow = train_cfg["use_mlflow"]
+
+
+        if self._use_mlflow:
+            mlflow.set_tracking_uri("http://localhost:5600")
+            mlflow.set_experiment("Bird-detector")
+
 
         self._train_loader, self._val_loader = self._prepare_loaders(self._dataset_cfg, self._batch_size)
 
@@ -36,7 +45,8 @@ class TrainingLoop:
 
         self._loss_fn = self._model.init_criterion()
         self._optimizer = torch.optim.AdamW(self._model.parameters(), lr=self._lr)
-        self._scheduler = torch.optim.lr_scheduler.StepLR(self._optimizer, step_size=self._step_size, gamma=0.5)
+        self._scheduler_gamma = 0.5
+        self._scheduler = torch.optim.lr_scheduler.StepLR(self._optimizer, step_size=self._step_size, gamma=self._scheduler_gamma)
         self._best_mAP = 0.0
 
         self._start_epoch = 0
@@ -50,6 +60,8 @@ class TrainingLoop:
 
         self._input_w = 640
         self._input_h = 640
+
+
 
         
 
@@ -72,15 +84,37 @@ class TrainingLoop:
         return train_loader, val_loader
 
     def run_training(self):
-        for epoch in range(self._start_epoch, self._epochs):
-            train_loss = self._train_epoch(model=self._model, loader=self._train_loader, loss_fn=self._loss_fn, optimizer=self._optimizer, device=self._device, epoch=epoch, scheduler=self._scheduler)
-            val_loss, val_metrics = self._validate_epoch(model=self._model, loader=self._val_loader, loss_fn=self._loss_fn, device=self._device, epoch=epoch)
+
+        ctx = mlflow.start_run(run_name=self._train_cfg["experiment_name"]) if self._use_mlflow else nullcontext()
 
 
-            if val_metrics["map"] > self._best_mAP:
-                self._best_mAP = val_metrics["map"]
+        with ctx:
+            if self._use_mlflow:
+                mlflow.log_params({
+                    "batch_size" : self._train_cfg["batch_size"],
+                    "lr" : self._train_cfg["learning_rate"],
+                    "start_epoch": self._start_epoch,
+                    "epochs": self._epochs,
+                    "scheduler_step" : self._step_size, 
+                    "scheduler_gamma" : self._scheduler_gamma
+                })
+            
+            for epoch in range(self._start_epoch, self._epochs):
+                train_loss = self._train_epoch(model=self._model, loader=self._train_loader, loss_fn=self._loss_fn, optimizer=self._optimizer, device=self._device, epoch=epoch, scheduler=self._scheduler)
+                val_loss, val_metrics = self._validate_epoch(model=self._model, loader=self._val_loader, loss_fn=self._loss_fn, device=self._device, epoch=epoch)
+                
+                if self._use_mlflow:
+                    mlflow.log_metrics({
+                        "train_loss": 0,
+                        "val_loss": val_loss,
+                        "mAP": val_metrics["map"],
+                        "mAP_50": val_metrics["map_50"]
+                    }, step=epoch)
 
-                self._save_best_checkpoint(epoch)
+                if val_metrics["map"] > self._best_mAP:
+                    self._best_mAP = val_metrics["map"]
+
+                    self._save_best_checkpoint(epoch)
 
 
     def _train_epoch(self, model, loader, loss_fn, optimizer, device, epoch, scheduler):

@@ -67,7 +67,7 @@ class TrainingLoop:
 
     def run_training(self):
         for epoch in range(self._epochs):
-            train_loss = self._train_epoch(model=self._model, loader=self._train_loader, loss_fn=self._loss_fn, optimizer=self._optimizer, device=self._device, epoch=epoch, scheduler=self._scheduler)
+            # train_loss = self._train_epoch(model=self._model, loader=self._train_loader, loss_fn=self._loss_fn, optimizer=self._optimizer, device=self._device, epoch=epoch, scheduler=self._scheduler)
             val_loss, val_metrics = self._validate_epoch(model=self._model, loader=self._val_loader, loss_fn=self._loss_fn, device=self._device, epoch=epoch)
 
 
@@ -138,6 +138,8 @@ class TrainingLoop:
         mAP_metric = self._metrics["mAP"].compute()
         print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP50: {mAP_metric['map_50'].item():.4f}")
         print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP50-95: {mAP_metric['map'].item():.4f}") 
+        print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP 75: {mAP_metric['map_75'].item():.4f}") 
+        print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP small: {mAP_metric['map_small'].item():.4f}") 
 
         for metric in self._metrics.values():
                     metric.reset()

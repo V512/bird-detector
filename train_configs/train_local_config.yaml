@@ -3,3 +3,7 @@ learning_rate: 0.01
 step_size: 10
 epochs: 100
 threshold: 0.8
+
+experiment_name: bird_2
+checkpoint: weights/bird_2/epoch_4/bird_detector.pth
+save_checkpoint_path: weights

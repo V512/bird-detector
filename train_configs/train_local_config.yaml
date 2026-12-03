@@ -7,5 +7,5 @@ threshold: 0.8
 use_mlflow: false
 
 experiment_name: bird_3
-checkpoint: 
+checkpoint: weights/best.pth
 save_checkpoint_path: weights

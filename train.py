@@ -13,7 +13,7 @@ from ultralytics.nn.tasks import DetectionModel
 from prototypes.bird_model import get_bird_model
 from torchmetrics.detection import MeanAveragePrecision
 from torchvision.ops import box_convert
-
+from pathlib import Path
 
 
 class TrainingLoop:
@@ -33,11 +33,17 @@ class TrainingLoop:
 
         self._model = get_bird_model(device=self._device, epochs=self._epochs)
         self._model = self._model.to(self._device)
-        
+
         self._loss_fn = self._model.init_criterion()
         self._optimizer = torch.optim.AdamW(self._model.parameters(), lr=self._lr)
         self._scheduler = torch.optim.lr_scheduler.StepLR(self._optimizer, step_size=self._step_size, gamma=0.5)
+        self._best_mAP = 0.0
 
+        self._start_epoch = 0
+
+        if self._train_cfg["checkpoint"]:
+            self._load_from_checkpoint(self._train_cfg["checkpoint"])
+            
         self._metrics = {
             "mAP" : MeanAveragePrecision(box_format="cxcywh", iou_type="bbox")
         }
@@ -66,9 +72,15 @@ class TrainingLoop:
         return train_loader, val_loader
 
     def run_training(self):
-        for epoch in range(self._epochs):
+        for epoch in range(self._start_epoch, self._epochs):
             train_loss = self._train_epoch(model=self._model, loader=self._train_loader, loss_fn=self._loss_fn, optimizer=self._optimizer, device=self._device, epoch=epoch, scheduler=self._scheduler)
             val_loss, val_metrics = self._validate_epoch(model=self._model, loader=self._val_loader, loss_fn=self._loss_fn, device=self._device, epoch=epoch)
+
+
+            if val_metrics["map"] > self._best_mAP:
+                self._best_mAP = val_metrics["map"]
+
+                self._save_best_checkpoint(epoch)
 
 
     def _train_epoch(self, model, loader, loss_fn, optimizer, device, epoch, scheduler):
@@ -135,21 +147,39 @@ class TrainingLoop:
         avg_loss = total_loss / len(loader)
         print(f"[{datetime.now().strftime("%H:%M:%S")}] Validate Epoch {epoch}: Loss = {avg_loss:.4f}")
 
-        mAP_metric = self._metrics["mAP"].compute()
-        print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP50: {mAP_metric['map_50'].item():.4f}")
-        print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP50-95: {mAP_metric['map'].item():.4f}") 
+        mAP_metrics = self._metrics["mAP"].compute()
+        print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP50: {mAP_metrics['map_50'].item():.4f}")
+        print(f"[{datetime.now().strftime("%H:%M:%S")}] mAP50-95: {mAP_metrics['map'].item():.4f}") 
 
         for metric in self._metrics.values():
-                    metric.reset()
+            metric.reset()
 
-        return avg_loss, 0
+        return avg_loss, mAP_metrics
+
+    def _save_best_checkpoint(self, epoch):
+        save_dir = Path(rf"{self._train_cfg["save_checkpoint_path"]}\{self._train_cfg["experiment_name"]}") / f"epoch_{epoch + 1}"
+        save_dir.mkdir(exist_ok=False, parents=True)
+        save_model_path = save_dir / "bird_detector.pth"
+    
+        torch.save({
+            "epoch": epoch,
+            "model_state_dict": self._model.state_dict(),
+            "optimizer_state_dict": self._optimizer.state_dict(),
+            "scheduler_state_Dict": self._scheduler.state_dict(),
+            "epoch": epoch,
+            "best_mAP": self._best_mAP
+        }, save_model_path)
 
 
-
-
-
-
-
+    def _load_from_checkpoint(self, checkpoint_path):
+        checkpoint = torch.load(checkpoint_path, map_location=self._device, weights_only=True)
+        self._model.load_state_dict(checkpoint["model_state_dict"])
+        self._optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        self._scheduler.load_state_dict(checkpoint["scheduler_state_Dict"])
+        self._start_epoch = checkpoint["epoch"] + 1
+        self._best_mAP = float(checkpoint["best_mAP"])
+    
+    
 if __name__ == "__main__":
     print(f"Is cuda available: {torch.cuda.is_available()}")
 

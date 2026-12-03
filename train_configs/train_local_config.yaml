@@ -1,4 +1,5 @@
-batch_size: 16
+batch_size: 24
 learning_rate: 0.01
 step_size: 10
 epochs: 100
+threshold: 0.8

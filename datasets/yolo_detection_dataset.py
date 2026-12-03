@@ -13,7 +13,7 @@ import torch
 
 class YoloDetectionLikeDataset(Dataset):
 
-    _bird_label = 14
+    _bird_label = 0
     _supported_extension = [".png", ".jpg"]
 
     def __init__(self, dataset_path, custom_transforms=None):

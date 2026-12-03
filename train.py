@@ -7,7 +7,6 @@ from transforms.custom_compose import CustomCompose
 import torch
 from tqdm import tqdm
 from datetime import datetime
-from ultralytics.nn.tasks import DetectionModel
 from prototypes.bird_model import get_bird_model
 from torchmetrics.detection import MeanAveragePrecision
 from torchvision.ops import box_convert
@@ -19,11 +18,8 @@ import argparse
 
 class TrainingLoop:
     def __init__(self, training_config, dataset_config):
-
-    
         self._train_cfg = training_config
         self._dataset_cfg = dataset_config
-
 
         self._lr = train_cfg["learning_rate"]
         self._epochs = train_cfg["epochs"]
@@ -38,6 +34,9 @@ class TrainingLoop:
 
 
         self._train_loader, self._val_loader = self._prepare_loaders(self._dataset_cfg, self._batch_size)
+
+        print(f"Training samples # : {len(self._train_loader)}")
+        print(f"Validation samples # : {len(self._val_loader)}")
 
         self._device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -63,9 +62,6 @@ class TrainingLoop:
         self._input_h = 640
 
 
-
-        
-
     def _prepare_loaders(self, cfg_dataset, batch_size):
 
         train_transfroms = CustomCompose([DetectionToTensor(), ResizePad()])
@@ -87,7 +83,6 @@ class TrainingLoop:
     def run_training(self):
 
         ctx = mlflow.start_run(run_name=self._train_cfg["experiment_name"]) if self._use_mlflow else nullcontext()
-
 
         with ctx:
             if self._use_mlflow:
